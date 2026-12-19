@@ -155,6 +155,26 @@ async function buildWeb() {
 }
 
 // ---------- android ----------
+// keep the screen on while the app is open
+function patchMainActivity() {
+  const find = (d) =>
+    fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? find(path.join(d, e.name)) : e.name === "MainActivity.java" ? [path.join(d, e.name)] : []
+    );
+  const file = find(path.join(ANDROID, "app/src/main/java"))[0];
+  if (!file) throw new Error("MainActivity.java not found");
+  let x = fs.readFileSync(file, "utf8");
+  if (x.includes("FLAG_KEEP_SCREEN_ON")) return;
+  x = x.replace(
+    /(public class MainActivity extends BridgeActivity\s*\{)/,
+    "$1\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n" +
+      "        super.onCreate(savedInstanceState);\n" +
+      "        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);\n    }\n"
+  );
+  if (!x.includes("FLAG_KEEP_SCREEN_ON")) throw new Error("Could not patch MainActivity.java");
+  fs.writeFileSync(file, x);
+}
+
 function patchAndroid() {
   if (!fs.existsSync(ANDROID)) throw new Error("android/ not found, run `npx cap add android` first.");
   const styles = path.join(ANDROID, "app/src/main/res/values/styles.xml");
@@ -171,6 +191,7 @@ function patchAndroid() {
       fs.writeFileSync(styles, x);
     }
   }
+  patchMainActivity();
   log("android patched");
 }
 
