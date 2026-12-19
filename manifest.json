@@ -1,0 +1,11 @@
+{
+  "name": "مصحف ورش",
+  "short_name": "مصحف ورش",
+  "lang": "ar",
+  "dir": "rtl",
+  "display": "standalone",
+  "start_url": "index.html",
+  "background_color": "#F2F4EF",
+  "theme_color": "#1D5C49",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}
