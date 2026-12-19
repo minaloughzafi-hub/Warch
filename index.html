@@ -234,7 +234,14 @@ function fillList(tab, q) {
         [2, 3, 4].map((q) => { const r = RUB[4 * (i - 1) + q - 1]; return `<button data-go="${r.s}/${r.a}" aria-label="الربع ${AR(q)} من الحزب ${AR(i)}">الربع ${AR(q)}</button>`; }).join("") + `</div></div>`;
     }
   } else if (tab === "juz") {
-    h = JUZ.map((u) => `<button class="row" data-go="${u.s}/${u.a}"><span class="num">${AR(u.j)}</span><span class="nm">الجزء ${AR(u.j)}<small>يبدأ من سورة ${Q[u.s - 1].name}، الآية ${AR(u.a)}</small></span></button>`).join("");
+    h = JUZ.map((u) => {
+      const row = `<button class="row" data-go="${u.s}/${u.a}"><span class="num">${AR(u.j)}</span><span class="nm">الجزء ${AR(u.j)}<small>يبدأ من سورة ${Q[u.s - 1].name}، الآية ${AR(u.a)}</small></span></button>`;
+      if (RUB.length !== 240) return row;
+      // each juz holds two hizbs: show both beside it
+      const hz = [1, 2].map((k) => { const n = 2 * (u.j - 1) + k, r = RUB[4 * (n - 1)];
+        return `<button data-go="${r.s}/${r.a}" aria-label="الحزب ${AR(n)}">الحزب ${AR(n)} · ${Q[r.s - 1].name} ${AR(r.a)}</button>`; }).join("");
+      return `<div class="hz">${row.replace('class="row"', 'class="row" style="padding-bottom:6px"')}<div class="qs">${hz}</div></div>`;
+    }).join("");
   } else {
     const b = store.get("bm", []);
     h = b.length ? b.map((m) => {
