@@ -97,6 +97,18 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 40px}
 #goto .act{display:flex;gap:10px;margin-top:6px}
 #goto .act button{flex:1;padding:13px;border-radius:12px;font-weight:700;background:var(--accent);color:var(--on-accent)}
 #goto .act .alt{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+.reading #fab{display:grid}
+#fab{display:none;position:fixed;left:14px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:5;width:54px;height:54px;border-radius:50%;
+  place-items:center;background:var(--accent);color:var(--on-accent);box-shadow:0 3px 10px rgba(0,0,0,.28)}
+body.auto-on #fab{display:none}
+#ap{display:none;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;align-items:center;gap:6px;
+  padding:8px 10px;background:var(--paper);border:1px solid var(--line);border-radius:18px;box-shadow:0 3px 14px rgba(0,0,0,.25)}
+body.auto-on #ap{display:flex}
+#ap button{width:46px;height:46px;display:grid;place-items:center;border-radius:50%;color:var(--accent);font-size:24px;font-weight:700}
+#ap button:active{background:var(--sel)}
+#ap .play{background:var(--accent);color:var(--on-accent)}
+#ap .spd{flex:1;text-align:center;font-size:14px;color:var(--mute);line-height:1.4}
+#ap .spd b{display:block;font-size:19px;color:var(--ink)}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
@@ -105,6 +117,8 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 40px}
 <main id="view"></main>
 <div id="sheet"></div>
 <div id="goto" role="dialog" aria-modal="true" aria-label="الذهاب إلى آية"></div>
+<button id="fab" data-act="autostart" aria-label="تمرير تلقائي"><svg viewBox="0 0 24 24"><path d="M6 6l6 5 6-5M6 13l6 5 6-5"/></svg></button>
+<div id="ap" role="group" aria-label="التمرير التلقائي"></div>
 <div id="toast" role="status"></div>
 
 <script>
@@ -176,6 +190,7 @@ function bar(title, sub, reader) {
 
 function home() {
   hideSheet(); sel = null;
+  document.body.classList.remove("reading");
   bar("مصحف ورش", "برواية ورش عن نافع", false);
   let tab = store.get("tab", "surah");
   if (tab === "juz" && !JUZ.length) tab = "surah";
@@ -221,6 +236,7 @@ function fillList(tab, q) {
 function surah(n, a) {
   const S = Q[n - 1];
   sel = null; hideSheet();
+  document.body.classList.add("reading");
   bar(S.name, "سورة، " + AR(S.ayat.length) + " آية", true);
   const bms = new Set(store.get("bm", []).filter((m) => m.s === n).map((m) => m.a));
   let h = `<div class="head"><h2>سورة ${S.name}</h2></div>`;
@@ -293,6 +309,37 @@ function submitGoto() {
   closeGoto(); goTo(s, a);
 }
 
+/* ---------- hands-free auto scroll ---------- */
+const SPEEDS = [8, 14, 22, 32, 44, 58, 74, 92, 112, 136]; // pixels per second
+const auto = { on: false, run: false, raf: 0, last: 0, acc: 0 };
+const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>';
+function autoPanel() {
+  const lv = store.get("spd", 4);
+  $("#ap").innerHTML = `<button class="play" data-act="aplay" aria-label="${auto.run ? "إيقاف مؤقت" : "تشغيل"}">${auto.run ? PAUSE : PLAY}</button>` +
+    `<button data-act="aslow" aria-label="أبطأ">−</button><div class="spd">السرعة<b>${AR(lv)}</b></div><button data-act="afast" aria-label="أسرع">+</button>` +
+    `<button data-act="aclose" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+}
+function autoLoop(t) {
+  if (!auto.run) return;
+  if (auto.last) {
+    auto.acc += SPEEDS[store.get("spd", 4) - 1] * Math.min(64, t - auto.last) / 1000;
+    const px = Math.floor(auto.acc);
+    if (px > 0) { auto.acc -= px; window.scrollBy(0, px); }
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) { autoPause(); toast("انتهت السورة"); return; }
+  }
+  auto.last = t; auto.raf = requestAnimationFrame(autoLoop);
+}
+function autoPlay() { auto.run = true; auto.last = 0; auto.acc = 0; cancelAnimationFrame(auto.raf); auto.raf = requestAnimationFrame(autoLoop); autoPanel(); }
+function autoPause() { auto.run = false; cancelAnimationFrame(auto.raf); if (auto.on) autoPanel(); }
+function autoStart() { hideSheet(); sel = null; auto.on = true; document.body.classList.add("auto-on"); autoPlay(); }
+function autoStop() { auto.on = false; auto.run = false; cancelAnimationFrame(auto.raf); document.body.classList.remove("auto-on"); }
+function autoSpeed(d) { store.set("spd", Math.min(10, Math.max(1, store.get("spd", 4) + d))); autoPanel(); }
+// touching or scrolling by hand pauses it; press play to continue
+const manual = (e) => { if (auto.run && !e.target.closest("#ap")) autoPause(); };
+document.addEventListener("touchstart", manual, { passive: true });
+document.addEventListener("wheel", manual, { passive: true });
+
 /* ---------- remember reading position ---------- */
 function track() {
   clearTimeout(saveTimer);
@@ -307,6 +354,7 @@ function track() {
 /* ---------- routing ---------- */
 function route() {
   if (!Q) return;
+  autoStop();
   const m = location.hash.match(/^#\/s\/(\d+)(?:\/(\d+))?/);
   if (m && Q[+m[1] - 1] && +m[1] >= 1) surah(+m[1], m[2] ? +m[2] : 0); else home();
 }
@@ -323,10 +371,15 @@ document.addEventListener("click", (e) => {
     else if (k === "smaller") bump(-2);
     else if (k === "mark") toggleMark();
     else if (k === "copy") copyVerse();
+    else if (k === "autostart") autoStart();
+    else if (k === "aplay") { if (auto.run) autoPause(); else autoPlay(); }
+    else if (k === "aslow") autoSpeed(-1);
+    else if (k === "afast") autoSpeed(1);
+    else if (k === "aclose") autoStop();
     else if (k === "goto") openGoto();
     else if (k === "gogo") submitGoto();
     else if (k === "goclose") closeGoto();
-  } else if (t.classList.contains("v")) pick(t);
+  } else if (t.classList.contains("v")) { if (!auto.on) pick(t); }
 });
 document.addEventListener("change", (e) => { if (e.target.id === "gs") hint(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "ga") submitGoto(); });
